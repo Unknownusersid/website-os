@@ -1,0 +1,1119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07111f">
+  <link rel="icon" href="data:,">
+  <title>CipherOS</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --accent: #60a5fa;
+      --taskbar-height: 58px;
+      --wallpaper: radial-gradient(ellipse at 18% 18%, #0e7490 0, #172554 42%, #050816 100%);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #f8fafc;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; overflow: hidden; background: #050816; }
+    button, input, textarea { font: inherit; }
+    button { color: inherit; cursor: pointer; }
+    button:focus-visible, input:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--accent); outline-offset: 2px;
+    }
+    .hidden { display: none !important; }
+    .login-screen {
+      position: fixed; inset: 0; z-index: 20; display: grid; place-items: center;
+      padding: 24px; background: var(--wallpaper);
+    }
+    .login-card {
+      width: min(390px, 100%); padding: 32px; border: 1px solid #ffffff30;
+      border-radius: 20px; background: #0b1224d9; box-shadow: 0 28px 90px #0008;
+      backdrop-filter: blur(20px);
+    }
+    .login-card h1 { margin: 0 0 8px; font-size: 30px; }
+    .muted, .hint { color: #a9b5ca; }
+    .hint { font-size: 12px; line-height: 1.5; }
+    .field { width: 100%; padding: 11px 12px; border: 1px solid #ffffff2a; border-radius: 9px; background: #030817; color: white; }
+    .login-card .field { margin: 18px 0 12px; }
+    .primary, .secondary, .danger {
+      border: 1px solid transparent; border-radius: 9px; padding: 9px 13px;
+      background: var(--accent); color: #07111f; font-weight: 650;
+    }
+    .secondary { border-color: #ffffff24; background: #ffffff12; color: #f8fafc; }
+    .danger { border-color: #ef444466; background: #ef444422; color: #fecaca; }
+    .primary:hover { filter: brightness(1.12); }
+    .secondary:hover { background: #ffffff20; }
+    .login-card .primary { width: 100%; }
+    #desktop {
+      position: fixed; inset: 0 0 var(--taskbar-height); overflow: auto;
+      background: var(--wallpaper); transition: background .2s ease; filter: brightness(var(--desktop-brightness, 1));
+    }
+    #wallpaper-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
+    #desktop.wallpaper-custom #wallpaper-image { display: block; }
+    #desktop.wallpaper-custom::after {
+      position: absolute; inset: 0; content: ""; pointer-events: none;
+      background: linear-gradient(90deg, #02061775, transparent 80%);
+    }
+    #desktop-icons { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(auto-fill, 92px); gap: 12px; padding: 20px; }
+    .desktop-icon {
+      min-height: 88px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 7px; padding: 8px 4px; border: 1px solid transparent; border-radius: 12px;
+      background: transparent; text-align: center; text-shadow: 0 1px 5px #000; font-size: 12px;
+    }
+    .desktop-icon:hover { border-color: #ffffff2b; background: #ffffff12; }
+    .desktop-icon .emoji { font-size: 30px; }
+    #taskbar {
+      position: fixed; z-index: 10; inset: auto 0 0; height: var(--taskbar-height);
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      padding: 0 12px; border-top: 1px solid #ffffff20; background: #070d1de8;
+      backdrop-filter: blur(18px);
+    }
+    #taskbar > .taskbar-group:first-child { position: absolute; left: 50%; transform: translateX(-50%); }
+    #taskbar > .taskbar-group:last-child { position: absolute; right: 12px; }
+    .taskbar-group { display: flex; align-items: center; gap: 7px; min-width: 0; }
+    .taskbar-button {
+      max-width: 180px; height: 38px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+      border: 1px solid #ffffff20; border-radius: 9px; padding: 0 11px; background: #ffffff0d;
+    }
+    .taskbar-button.active { border-color: var(--accent); background: #3b82f633; }
+    #clock { min-width: 70px; color: #cbd5e1; text-align: center; font-size: 13px; }
+    .tray-popover, #task-view, #desktop-context {
+      position: fixed; z-index: 15; border: 1px solid #ffffff24; border-radius: 14px;
+      background: #0b1224f5; box-shadow: 0 20px 60px #0009; backdrop-filter: blur(20px);
+    }
+    .tray-popover { right: 12px; bottom: calc(var(--taskbar-height) + 10px); width: min(330px, calc(100vw - 24px)); padding: 14px; }
+    .tray-popover .row { justify-content: space-between; }
+    #task-view { inset: 0; z-index: 16; padding: 24px; overflow: auto; background: #050816eF; }
+    #task-view-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; margin-top: 18px; }
+    .task-card { min-height: 120px; padding: 14px; border: 1px solid #ffffff24; border-radius: 12px; background: #ffffff0d; text-align: left; }
+    .task-card:hover { border-color: var(--accent); }
+    #desktop-context { z-index: 17; display: grid; min-width: 180px; gap: 5px; padding: 7px; }
+    #desktop-context button { width: 100%; text-align: left; }
+    #start-menu {
+      position: fixed; z-index: 12; bottom: calc(var(--taskbar-height) + 10px); left: 10px;
+      width: min(350px, calc(100vw - 20px)); max-height: min(70vh, 560px); overflow: auto;
+      display: flex; flex-direction: column; gap: 10px; padding: 15px;
+      border: 1px solid #ffffff24; border-radius: 15px; background: #0b1224f5;
+      box-shadow: 0 20px 60px #0008; backdrop-filter: blur(20px);
+    }
+    #app-list { display: grid; gap: 7px; }
+    .app-list-item, .file-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 9px; border: 1px solid #ffffff16; border-radius: 9px; background: #ffffff09;
+    }
+    .os-window {
+      position: absolute; z-index: 2; left: 10%; top: 8%; width: min(780px, 84vw); height: min(560px, 78vh);
+      min-width: min(320px, 95vw); min-height: 240px; display: flex; flex-direction: column; overflow: hidden;
+      border: 1px solid #ffffff30; border-radius: 13px; background: #0b1224ed;
+      box-shadow: 0 25px 70px #0009; backdrop-filter: blur(20px);
+    }
+    .os-window.maximized { inset: 0 !important; width: 100% !important; height: 100% !important; border: 0; border-radius: 0; }
+    .os-window.minimized { display: none; }
+    .os-window.snap-left, .os-window.snap-right { top: 0 !important; height: 100% !important; width: 50% !important; border-radius: 0; }
+    .os-window.snap-left { left: 0 !important; }
+    .os-window.snap-right { left: 50% !important; }
+    .window-titlebar {
+      min-height: 42px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 0 11px; border-bottom: 1px solid #ffffff20; background: #111b30; cursor: grab; touch-action: none;
+    }
+    .window-titlebar:active { cursor: grabbing; }
+    .window-controls { display: flex; gap: 6px; }
+    .window-controls button { width: 28px; height: 27px; padding: 0; border-radius: 7px; }
+    .window-content { flex: 1; min-height: 0; overflow: auto; }
+    .window-resize {
+      position: absolute; z-index: 2; right: 1px; bottom: 1px; width: 18px; height: 18px;
+      cursor: nwse-resize; touch-action: none;
+      background: linear-gradient(135deg, transparent 50%, #ffffff66 50%);
+    }
+    .os-window.maximized .window-resize, .os-window.snap-left .window-resize, .os-window.snap-right .window-resize { display: none; }
+    .app-layout { min-height: 100%; display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+    .app-toolbar, .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .app-toolbar .field { flex: 1; min-width: 100px; }
+    .browser { height: 100%; display: flex; flex-direction: column; }
+    .browser-tabs { display: flex; gap: 5px; overflow-x: auto; padding: 7px; border-bottom: 1px solid #ffffff18; }
+    .browser-tab { max-width: 170px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .browser-tab.selected { border-color: var(--accent); background: #3b82f633; }
+    .browser-frame-wrap { position: relative; flex: 1; min-height: 140px; background: white; }
+    .browser-frame { width: 100%; height: 100%; border: 0; background: white; }
+    .browser-note { padding: 6px 10px; background: #111b30; font-size: 11px; color: #a9b5ca; }
+    .file-list { display: grid; gap: 7px; max-height: 190px; overflow: auto; }
+    .file-row.selected { border-color: var(--accent); }
+    textarea.field { resize: vertical; min-height: 150px; }
+    .wallpaper-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 9px; }
+    .wallpaper-choice { height: 76px; border: 2px solid transparent; border-radius: 10px; }
+    .wallpaper-choice.selected { border-color: white; }
+    .toast-area { position: fixed; z-index: 18; right: 12px; top: 12px; display: grid; gap: 8px; pointer-events: none; }
+    .toast { max-width: min(330px, calc(100vw - 24px)); padding: 10px 13px; border: 1px solid #ffffff2b; border-radius: 9px; background: #0b1224f2; box-shadow: 0 10px 30px #0006; font-size: 13px; }
+    :root[data-theme="light"] { color-scheme: light; color: #0f172a; }
+    :root[data-theme="light"] .os-window, :root[data-theme="light"] #start-menu,
+    :root[data-theme="light"] .tray-popover, :root[data-theme="light"] #desktop-context {
+      color: #0f172a; background: #f8fafced; border-color: #0f172a24;
+    }
+    :root[data-theme="light"] .window-titlebar { background: #e2e8f0; border-color: #0f172a20; }
+    :root[data-theme="light"] .field { color: #0f172a; background: #fff; border-color: #0f172a28; }
+    :root[data-theme="light"] .secondary, :root[data-theme="light"] .taskbar-button {
+      color: #0f172a; background: #0f172a0b; border-color: #0f172a24;
+    }
+    :root[data-theme="light"] .muted, :root[data-theme="light"] .hint { color: #475569; }
+    :root[data-theme="light"] #taskbar { color: #0f172a; background: #f8fafae8; border-color: #0f172a20; }
+    @media (max-width: 640px) {
+      #desktop-icons { grid-template-columns: repeat(4, minmax(58px, 1fr)); gap: 6px; padding: 12px; }
+      .os-window { inset: 0 !important; width: 100% !important; height: 100% !important; min-width: 0; min-height: 0; border: 0; border-radius: 0; }
+      .window-titlebar { min-height: 48px; }
+      #taskbar { gap: 4px; padding: 0 6px; }
+      #taskbar > .taskbar-group:first-child { left: 6px; transform: none; }
+      #taskbar > .taskbar-group:last-child { right: 6px; }
+      .taskbar-button { padding: 0 8px; }
+      #running-apps { flex: 1; overflow-x: auto; }
+      #clock { min-width: 56px; font-size: 11px; }
+    }
+  </style>
+</head>
+<body>
+  <main id="desktop" aria-label="CipherOS desktop">
+    <img id="wallpaper-image" alt="">
+    <div id="desktop-icons"></div>
+  </main>
+  <section id="login-screen" class="login-screen" aria-label="Sign in">
+    <form id="login-form" class="login-card">
+      <div style="font-size:38px" aria-hidden="true">◈</div>
+      <h1>Welcome to CipherOS</h1>
+      <p class="muted">Sign in to your local desktop profile.</p>
+      <label for="profile-name" class="hint">Display name</label>
+      <input id="profile-name" class="field" maxlength="32" autocomplete="nickname" placeholder="Your name" required>
+      <button class="primary" type="submit">Sign in</button>
+      <p class="hint">This demo profile is saved only in this browser. It is not a secure account or server login.</p>
+    </form>
+  </section>
+  <nav id="start-menu" class="hidden" aria-label="Start menu">
+    <div class="row" style="justify-content:space-between"><strong id="profile-label">CipherOS</strong><button id="sign-out" class="secondary">Sign out</button></div>
+    <input id="app-search" class="field" type="search" placeholder="Search apps" aria-label="Search apps">
+    <div id="app-list"></div>
+  </nav>
+  <section id="task-view" class="hidden" aria-label="Task view">
+    <div class="row" style="justify-content:space-between"><div><h2 style="margin:0">Task view</h2><p class="muted" style="margin:5px 0 0">Switch between open windows or close an app.</p></div><button id="close-task-view" class="secondary">Done</button></div>
+    <div id="task-view-grid"></div>
+  </section>
+  <section id="quick-panel" class="tray-popover hidden" aria-label="Quick settings">
+    <div class="row"><strong>Quick settings</strong><button class="secondary" data-close-panel>×</button></div>
+    <div class="row" style="margin-top:12px">
+      <button class="secondary" id="network-toggle">◉ Network: on</button>
+      <button class="secondary" id="dnd-toggle">☾ Do not disturb: off</button>
+      <button class="secondary" id="open-settings">⚙ Settings</button>
+    </div>
+    <label class="hint" for="brightness-slider">Brightness</label>
+    <input id="brightness-slider" type="range" min="50" max="120" value="100" style="width:100%">
+  </section>
+  <section id="notification-panel" class="tray-popover hidden" aria-label="Notifications">
+    <div class="row"><strong>Notifications</strong><button class="secondary" id="clear-notifications">Clear</button></div>
+    <div id="notification-list" class="file-list" style="margin-top:10px"></div>
+  </section>
+  <nav id="desktop-context" class="hidden" aria-label="Desktop actions">
+    <button class="secondary" data-action="task-view">Task view</button>
+    <button class="secondary" data-action="browser">Open browser</button>
+    <button class="secondary" data-action="settings">Personalize</button>
+    <button class="secondary" data-action="refresh">Refresh desktop</button>
+  </nav>
+  <footer id="taskbar">
+    <div class="taskbar-group">
+      <button id="start-button" class="taskbar-button" aria-expanded="false">◈ CipherOS</button>
+      <button id="task-view-button" class="taskbar-button" title="Task view">▣</button>
+      <div id="running-apps" class="taskbar-group"></div>
+    </div>
+    <div class="taskbar-group">
+      <button id="notifications-button" class="taskbar-button" title="Notifications">♧</button>
+      <button id="quick-settings" class="taskbar-button" title="Quick settings">◉</button>
+      <span id="clock"></span>
+    </div>
+  </footer>
+  <div id="toast-area" class="toast-area" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      "use strict";
+      const STORAGE = {
+        profile: "webos.profile", wallpaper: "webos.wallpaper",
+        files: "webos.files", notes: "webos.notes", installedApps: "cipheros.installed-apps"
+      };
+      const apps = [
+        { id: "browser", name: "Web Browser", icon: "🌐" },
+        { id: "files", name: "File Manager", icon: "📁" },
+        { id: "notes", name: "Notes", icon: "🗒️" },
+        { id: "settings", name: "Settings", icon: "⚙️" },
+        { id: "installer", name: "App Installer", icon: "🛍️" },
+        { id: "about", name: "About CipherOS", icon: "💠" },
+        { id: "calculator", name: "Calculator", icon: "🧮" },
+        { id: "calendar", name: "Calendar", icon: "📅" },
+        { id: "terminal", name: "Terminal", icon: "⌨️" },
+        { id: "paint", name: "Paint", icon: "🎨" }
+      ];
+      const defaultInstalled = ["browser", "files", "notes", "settings", "installer", "about"];
+      const storeAppIds = ["calculator", "calendar", "terminal", "paint"];
+      const wallpaperPresets = {
+        ocean: "radial-gradient(ellipse at 18% 18%, #0e7490 0, #172554 42%, #050816 100%)",
+        emerald: "radial-gradient(ellipse at 20% 20%, #10b981 0, #064e3b 48%, #020617 100%)",
+        sunset: "radial-gradient(ellipse at 20% 20%, #f97316 0, #831843 52%, #090d16 100%)",
+        midnight: "radial-gradient(ellipse at 50% 20%, #334155 0, #111827 40%, #000 100%)"
+      };
+      const desktop = document.querySelector("#desktop");
+      const loginScreen = document.querySelector("#login-screen");
+      const desktopIcons = document.querySelector("#desktop-icons");
+      const appList = document.querySelector("#app-list");
+      const startMenu = document.querySelector("#start-menu");
+      const runningApps = document.querySelector("#running-apps");
+      const windows = new Map();
+      let profile = readJSON(STORAGE.profile, null);
+      let wallpaper = readJSON(STORAGE.wallpaper, { preset: "ocean" });
+      let installedApps = readJSON(STORAGE.installedApps, [...defaultInstalled]);
+      if (!Array.isArray(installedApps)) installedApps = [...defaultInstalled];
+      let files = readJSON(STORAGE.files, [
+        { name: "Welcome.txt", content: "Welcome to CipherOS! Open Settings to choose a wallpaper, or use App Installer to add apps." },
+        { name: "README.md", content: "CipherOS is a browser-based desktop demo. Your profile and files are stored locally in this browser." }
+      ]);
+      let nextZ = 2;
+      let notifications = [];
+      let networkEnabled = true;
+      let doNotDisturb = false;
+      let themeMode = "dark";
+
+      function readJSON(key, fallback) {
+        try {
+          const value = localStorage.getItem(key);
+          return value === null ? fallback : JSON.parse(value);
+        } catch {
+          return fallback;
+        }
+      }
+      function save(key, value) {
+        try {
+          localStorage.setItem(key, JSON.stringify(value));
+          return true;
+        } catch {
+          notify("Could not save your changes. Browser storage may be full or disabled.");
+          return false;
+        }
+      }
+      function notify(message) {
+        notifications.unshift({ message, time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) });
+        notifications = notifications.slice(0, 20);
+        renderNotifications();
+        if (doNotDisturb) return;
+        const toast = document.createElement("div");
+        toast.className = "toast";
+        toast.textContent = message;
+        document.querySelector("#toast-area").append(toast);
+        window.setTimeout(() => toast.remove(), 3200);
+      }
+      function renderNotifications() {
+        const list = document.querySelector("#notification-list");
+        list.replaceChildren();
+        if (!notifications.length) {
+          const empty = document.createElement("p");
+          empty.className = "muted";
+          empty.textContent = "You're all caught up.";
+          list.append(empty);
+          return;
+        }
+        notifications.forEach(item => {
+          const row = document.createElement("div");
+          row.className = "file-row";
+          const message = document.createElement("span");
+          message.textContent = item.message;
+          const time = document.createElement("small");
+          time.className = "muted";
+          time.textContent = item.time;
+          row.append(message, time);
+          list.append(row);
+        });
+      }
+      function setSignedIn(value) {
+        loginScreen.classList.toggle("hidden", value);
+        document.querySelector("#taskbar").classList.toggle("hidden", !value);
+        desktopIcons.classList.toggle("hidden", !value);
+        if (value) {
+          document.querySelector("#profile-label").textContent = `Signed in as ${profile.name}`;
+          renderIcons();
+          renderAppList();
+        }
+      }
+      function renderIcons() {
+        desktopIcons.replaceChildren();
+        apps.filter(app => installedApps.includes(app.id)).forEach(app => {
+          const button = document.createElement("button");
+          button.className = "desktop-icon";
+          button.type = "button";
+          const icon = document.createElement("span");
+          icon.className = "emoji";
+          icon.textContent = app.icon;
+          const label = document.createElement("span");
+          label.textContent = app.name;
+          button.append(icon, label);
+          button.addEventListener("click", event => {
+            if (event.detail <= 1) launchApp(app.id);
+          });
+          desktopIcons.append(button);
+        });
+      }
+      function renderAppList(filter = "") {
+        appList.replaceChildren();
+        apps.filter(app => installedApps.includes(app.id) && app.name.toLowerCase().includes(filter.toLowerCase())).forEach(app => {
+          const row = document.createElement("button");
+          row.type = "button";
+          row.className = "app-list-item secondary";
+          row.textContent = `${app.icon}  ${app.name}`;
+          row.addEventListener("click", () => {
+            startMenu.classList.add("hidden");
+            document.querySelector("#start-button").setAttribute("aria-expanded", "false");
+            launchApp(app.id);
+          });
+          appList.append(row);
+        });
+      }
+      function applyWallpaper() {
+        desktop.classList.remove("wallpaper-custom");
+        const image = document.querySelector("#wallpaper-image");
+        image.removeAttribute("src");
+        document.documentElement.style.setProperty("--wallpaper", wallpaperPresets[wallpaper.preset] || wallpaperPresets.ocean);
+        if (wallpaper.url) {
+          try {
+            const url = new URL(wallpaper.url);
+            if (!["http:", "https:"].includes(url.protocol)) throw new Error("Unsupported image URL");
+            image.src = url.href;
+            image.onload = () => desktop.classList.add("wallpaper-custom");
+            image.onerror = () => {
+              desktop.classList.remove("wallpaper-custom");
+              notify("Wallpaper image could not be loaded.");
+            };
+          } catch {
+            wallpaper = { preset: "ocean" };
+            save(STORAGE.wallpaper, wallpaper);
+          }
+        }
+        document.querySelectorAll(".wallpaper-choice").forEach(button => {
+          button.classList.toggle("selected", button.dataset.preset === wallpaper.preset && !wallpaper.url);
+        });
+      }
+      function focusWindow(id) {
+        const entry = windows.get(id);
+        if (!entry) return;
+        entry.element.classList.remove("minimized");
+        entry.element.style.zIndex = String(++nextZ);
+        renderTaskbar();
+      }
+      function renderTaskbar() {
+        runningApps.replaceChildren();
+        for (const [id, entry] of windows) {
+          const button = document.createElement("button");
+          button.className = "taskbar-button" + (entry.element.classList.contains("minimized") ? "" : " active");
+          button.textContent = `${entry.app.icon} ${entry.app.name}`;
+          button.title = entry.app.name;
+          button.addEventListener("click", () => {
+            if (entry.element.classList.contains("minimized")) focusWindow(id);
+            else entry.element.classList.add("minimized");
+            renderTaskbar();
+          });
+          runningApps.append(button);
+        }
+        if (!document.querySelector("#task-view").classList.contains("hidden")) renderTaskView();
+      }
+      function renderTaskView() {
+        const grid = document.querySelector("#task-view-grid");
+        grid.replaceChildren();
+        if (!windows.size) {
+          const empty = document.createElement("p");
+          empty.className = "muted";
+          empty.textContent = "No open windows. Launch an app from the desktop or Start menu.";
+          grid.append(empty);
+          return;
+        }
+        for (const [id, entry] of windows) {
+          const card = document.createElement("button");
+          card.type = "button";
+          card.className = "task-card";
+          card.textContent = `${entry.app.icon} ${entry.app.name}${entry.element.classList.contains("minimized") ? " · Minimized" : ""}`;
+          card.addEventListener("click", () => {
+            document.querySelector("#task-view").classList.add("hidden");
+            focusWindow(id);
+          });
+          const close = document.createElement("span");
+          close.textContent = "  ×";
+          close.title = "Close window";
+          close.style.cssText = "float:right;color:#fca5a5;font-size:20px";
+          close.addEventListener("click", event => {
+            event.stopPropagation();
+            entry.element.remove();
+            windows.delete(id);
+            renderTaskbar();
+          });
+          card.append(close);
+          grid.append(card);
+        }
+      }
+      function toggleTaskView(force = null) {
+        const view = document.querySelector("#task-view");
+        const open = force === null ? view.classList.contains("hidden") : force;
+        view.classList.toggle("hidden", !open);
+        if (open) renderTaskView();
+      }
+      function togglePanel(panelId, force = null) {
+        const panel = document.querySelector(panelId);
+        const open = force === null ? panel.classList.contains("hidden") : force;
+        document.querySelectorAll(".tray-popover").forEach(item => item.classList.add("hidden"));
+        panel.classList.toggle("hidden", !open);
+        if (open) {
+          startMenu.classList.add("hidden");
+          if (panelId === "#notification-panel") renderNotifications();
+        }
+      }
+      function launchApp(appId) {
+        const app = apps.find(item => item.id === appId);
+        if (!app || !installedApps.includes(appId)) return;
+        const id = `window-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        const element = document.createElement("section");
+        element.className = "os-window";
+        element.style.zIndex = String(++nextZ);
+        element.style.left = `${Math.max(12, 45 + windows.size * 24)}px`;
+        element.style.top = `${Math.max(12, 35 + windows.size * 20)}px`;
+        const titlebar = document.createElement("header");
+        titlebar.className = "window-titlebar";
+        const title = document.createElement("strong");
+        title.textContent = `${app.icon} ${app.name}`;
+        const controls = document.createElement("div");
+        controls.className = "window-controls";
+        const min = document.createElement("button");
+        min.className = "secondary";
+        min.type = "button";
+        min.textContent = "−";
+        min.title = "Minimize";
+        min.addEventListener("click", () => { element.classList.add("minimized"); renderTaskbar(); });
+        const max = document.createElement("button");
+        max.className = "secondary";
+        max.type = "button";
+        max.textContent = "□";
+        max.title = "Maximize or restore";
+        const close = document.createElement("button");
+        close.className = "danger";
+        close.type = "button";
+        close.textContent = "×";
+        close.title = "Close";
+        close.addEventListener("click", () => {
+          element.remove();
+          windows.delete(id);
+          renderTaskbar();
+        });
+        controls.append(min, max, close);
+        titlebar.append(title, controls);
+        const content = document.createElement("div");
+        content.className = "window-content";
+        const resizeHandle = document.createElement("div");
+        resizeHandle.className = "window-resize";
+        resizeHandle.setAttribute("aria-label", "Resize window");
+        element.append(titlebar, content, resizeHandle);
+        element.addEventListener("pointerdown", () => focusWindow(id));
+        makeDraggable(element, titlebar);
+        makeResizable(element, resizeHandle);
+        titlebar.addEventListener("dblclick", event => {
+          if (!event.target.closest("button")) toggleMaximize(element);
+        });
+        max.addEventListener("click", () => toggleMaximize(element));
+        desktop.append(element);
+        windows.set(id, { app, element });
+        renderApp(appId, content);
+        renderTaskbar();
+      }
+      function makeDraggable(element, handle) {
+        let drag = null;
+        handle.addEventListener("pointerdown", event => {
+          if (event.target.closest("button") || window.innerWidth <= 640) return;
+          if (element.classList.contains("maximized")) {
+            const ratio = event.clientX / window.innerWidth;
+            element.classList.remove("maximized", "snap-left", "snap-right");
+            element.style.width = "min(780px, 84vw)";
+            element.style.height = "min(560px, 78vh)";
+            element.style.left = `${Math.max(0, event.clientX - element.offsetWidth * ratio)}px`;
+            element.style.top = "20px";
+          } else if (element.classList.contains("snap-left") || element.classList.contains("snap-right")) {
+            element.classList.remove("snap-left", "snap-right");
+            element.style.width = "min(780px, 84vw)";
+            element.style.height = "min(560px, 78vh)";
+          }
+          drag = { x: event.clientX - element.offsetLeft, y: event.clientY - element.offsetTop };
+          handle.setPointerCapture(event.pointerId);
+        });
+        handle.addEventListener("pointermove", event => {
+          if (!drag) return;
+          const bounds = desktop.getBoundingClientRect();
+          element.style.left = `${Math.max(0, Math.min(bounds.width - 80, event.clientX - drag.x))}px`;
+          element.style.top = `${Math.max(0, Math.min(bounds.height - 42, event.clientY - drag.y))}px`;
+        });
+        handle.addEventListener("pointerup", event => {
+          if (!drag) return;
+          drag = null;
+          const bounds = desktop.getBoundingClientRect();
+          if (event.clientY < 12) toggleMaximize(element, true);
+          else if (event.clientX < 12) snapWindow(element, "left");
+          else if (event.clientX > bounds.right - 12) snapWindow(element, "right");
+        });
+        handle.addEventListener("pointercancel", () => { drag = null; });
+      }
+      function snapWindow(element, side) {
+        element.classList.remove("maximized", "snap-left", "snap-right");
+        element.classList.add(`snap-${side}`);
+      }
+      function toggleMaximize(element, force = null) {
+        const maximize = force === null ? !element.classList.contains("maximized") : force;
+        element.classList.remove("snap-left", "snap-right");
+        element.classList.toggle("maximized", maximize);
+      }
+      function makeResizable(element, handle) {
+        let resize = null;
+        handle.addEventListener("pointerdown", event => {
+          if (window.innerWidth <= 640 || element.classList.contains("maximized") ||
+              element.classList.contains("snap-left") || element.classList.contains("snap-right")) return;
+          event.preventDefault();
+          event.stopPropagation();
+          resize = { x: event.clientX, y: event.clientY, width: element.offsetWidth, height: element.offsetHeight };
+          handle.setPointerCapture(event.pointerId);
+        });
+        handle.addEventListener("pointermove", event => {
+          if (!resize) return;
+          element.style.width = `${Math.max(320, resize.width + event.clientX - resize.x)}px`;
+          element.style.height = `${Math.max(240, resize.height + event.clientY - resize.y)}px`;
+        });
+        handle.addEventListener("pointerup", () => { resize = null; });
+        handle.addEventListener("pointercancel", () => { resize = null; });
+      }
+      function renderApp(appId, container) {
+        if (appId === "browser") renderBrowser(container);
+        else if (appId === "files") renderFiles(container);
+        else if (appId === "notes") renderNotes(container);
+        else if (appId === "settings") renderSettings(container);
+        else if (appId === "installer") renderInstaller(container);
+        else if (appId === "calculator") renderCalculator(container);
+        else if (appId === "calendar") renderCalendar(container);
+        else if (appId === "terminal") renderTerminal(container);
+        else if (appId === "paint") renderPaint(container);
+        else renderAbout(container);
+      }
+      function renderBrowser(container) {
+        container.style.height = "100%";
+        container.innerHTML = `<div class="browser">
+          <div class="browser-tabs"></div>
+          <form class="app-toolbar" style="padding:8px;border-bottom:1px solid #ffffff18">
+            <button type="button" class="secondary" data-action="back" title="Back">←</button>
+            <button type="button" class="secondary" data-action="forward" title="Forward">→</button>
+            <button type="button" class="secondary" data-action="reload" title="Reload">↻</button>
+            <input class="field" aria-label="Address or search" placeholder="Enter a URL or search">
+            <button class="primary" type="submit">Go</button>
+            <a class="secondary" target="_blank" rel="noopener noreferrer" style="text-decoration:none">Open in tab ↗</a>
+          </form>
+          <div class="browser-frame-wrap"><iframe class="browser-frame" title="Web page" sandbox="allow-forms allow-scripts allow-popups"></iframe></div>
+          <div class="browser-note">Some sites block embedding. Use “Open in tab” when a page does not load.</div>
+        </div>`;
+        const home = "https://www.google.com/webhp?igu=1";
+        const tabs = [{ url: home, history: [home], index: 0 }];
+        let active = 0;
+        const tabBar = container.querySelector(".browser-tabs");
+        const form = container.querySelector("form");
+        const input = form.querySelector("input");
+        const frame = container.querySelector("iframe");
+        const external = form.querySelector("a");
+        function parseAddress(value) {
+          const text = value.trim();
+          if (!text) return home;
+          if (/^https?:\/\//i.test(text)) {
+            const parsed = new URL(text);
+            if (!parsed.hostname) throw new Error("Enter a valid website address.");
+            return parsed.href;
+          }
+          if (/^(?:localhost|(?:\d{1,3}\.){3}\d{1,3})(?::\d+)?(?:[/?#].*)?$/i.test(text)) return `http://${text}`;
+          if (/^[\w.-]+\.[a-z]{2,}(?::\d+)?(?:[/?#].*)?$/i.test(text)) return `https://${text}`;
+          return `https://www.google.com/search?q=${encodeURIComponent(text)}&igu=1`;
+        }
+        function navigate(address, addHistory = true) {
+          let url;
+          try { url = parseAddress(address); }
+          catch (error) { notify(error.message); return; }
+          const tab = tabs[active];
+          if (addHistory) {
+            tab.history = tab.history.slice(0, tab.index + 1);
+            tab.history.push(url);
+            tab.index = tab.history.length - 1;
+          }
+          tab.url = url;
+          sync();
+        }
+        function sync() {
+          const tab = tabs[active];
+          input.value = tab.url;
+          external.href = tab.url;
+          frame.src = tab.url;
+          tabBar.replaceChildren();
+          tabs.forEach((item, index) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = `secondary browser-tab${index === active ? " selected" : ""}`;
+            try { button.textContent = new URL(item.url).hostname; } catch { button.textContent = "New tab"; }
+            button.addEventListener("click", () => { active = index; sync(); });
+            tabBar.append(button);
+          });
+          const add = document.createElement("button");
+          add.type = "button";
+          add.className = "secondary";
+          add.textContent = "+";
+          add.title = "New tab";
+          add.addEventListener("click", () => {
+            tabs.push({ url: home, history: [home], index: 0 });
+            active = tabs.length - 1;
+            sync();
+          });
+          tabBar.append(add);
+          form.querySelector('[data-action="back"]').disabled = tab.index <= 0;
+          form.querySelector('[data-action="forward"]').disabled = tab.index >= tab.history.length - 1;
+        }
+        form.addEventListener("submit", event => { event.preventDefault(); navigate(input.value); });
+        form.querySelector('[data-action="back"]').addEventListener("click", () => {
+          const tab = tabs[active];
+          if (tab.index > 0) { tab.index--; tab.url = tab.history[tab.index]; sync(); }
+        });
+        form.querySelector('[data-action="forward"]').addEventListener("click", () => {
+          const tab = tabs[active];
+          if (tab.index < tab.history.length - 1) { tab.index++; tab.url = tab.history[tab.index]; sync(); }
+        });
+        form.querySelector('[data-action="reload"]').addEventListener("click", () => { frame.src = tabs[active].url; });
+        sync();
+      }
+      function renderFiles(container) {
+        container.innerHTML = `<div class="app-layout">
+          <div class="row"><input class="field" data-name placeholder="New file name"><button class="primary" data-create>New file</button></div>
+          <div class="file-list"></div>
+          <textarea class="field" data-editor aria-label="File contents" placeholder="Select or create a file"></textarea>
+          <div class="row"><button class="primary" data-save>Save</button><button class="secondary" data-download>Download</button><button class="danger" data-delete>Delete</button></div>
+        </div>`;
+        const list = container.querySelector(".file-list");
+        const editor = container.querySelector("[data-editor]");
+        let selected = files.length ? 0 : -1;
+        function draw() {
+          list.replaceChildren();
+          files.forEach((file, index) => {
+            const row = document.createElement("button");
+            row.type = "button";
+            row.className = `file-row secondary${index === selected ? " selected" : ""}`;
+            row.textContent = `📄 ${file.name}`;
+            row.addEventListener("click", () => { selected = index; editor.value = file.content; draw(); });
+            list.append(row);
+          });
+          editor.value = files[selected]?.content ?? "";
+        }
+        container.querySelector("[data-create]").addEventListener("click", () => {
+          const nameInput = container.querySelector("[data-name]");
+          const name = nameInput.value.trim();
+          if (!name || name.includes("/") || name.includes("\\")) { notify("Enter a file name without folder separators."); return; }
+          files.push({ name, content: "" });
+          selected = files.length - 1;
+          nameInput.value = "";
+          save(STORAGE.files, files);
+          draw();
+        });
+        container.querySelector("[data-save]").addEventListener("click", () => {
+          if (selected < 0) { notify("Create or select a file first."); return; }
+          files[selected].content = editor.value;
+          save(STORAGE.files, files);
+          notify(`${files[selected].name} saved.`);
+        });
+        container.querySelector("[data-delete]").addEventListener("click", () => {
+          if (selected < 0) return;
+          files.splice(selected, 1);
+          selected = Math.min(selected, files.length - 1);
+          save(STORAGE.files, files);
+          draw();
+        });
+        container.querySelector("[data-download]").addEventListener("click", () => {
+          if (selected < 0) { notify("Select a file first."); return; }
+          const file = files[selected];
+          const link = document.createElement("a");
+          const objectUrl = URL.createObjectURL(new Blob([editor.value], { type: "text/plain;charset=utf-8" }));
+          link.href = objectUrl;
+          link.download = file.name;
+          link.click();
+          URL.revokeObjectURL(objectUrl);
+        });
+        draw();
+      }
+      function renderNotes(container) {
+        container.innerHTML = `<div class="app-layout"><p class="muted" style="margin:0">Notes save automatically in this browser.</p><textarea class="field" style="flex:1;min-height:230px" aria-label="Notes" placeholder="Write something..."></textarea></div>`;
+        const area = container.querySelector("textarea");
+        area.value = localStorage.getItem(STORAGE.notes) || "";
+        area.addEventListener("input", () => {
+          try { localStorage.setItem(STORAGE.notes, area.value); }
+          catch { notify("Could not save notes. Browser storage may be full or disabled."); }
+        });
+      }
+      function renderSettings(container) {
+        container.innerHTML = `<div class="app-layout">
+          <strong>Wallpaper</strong>
+          <div class="wallpaper-grid"></div>
+          <div class="row"><input class="field" data-wallpaper-url type="url" placeholder="https://example.com/wallpaper.jpg"><button class="primary" data-set-wallpaper>Use image URL</button></div>
+          <p class="hint" style="margin:0">Wallpaper choices are saved in this browser. External images must allow direct image loading.</p>
+          <strong>Window theme</strong>
+          <div class="row"><button class="secondary" data-theme="dark">Dark</button><button class="secondary" data-theme="light">Light</button><button class="secondary" data-theme="system">System</button></div>
+          <strong>Backup and restore</strong>
+          <div class="row"><button class="secondary" data-backup>Export backup</button><label class="secondary">Import backup<input data-restore type="file" accept=".json,application/json" hidden></label></div>
+          <hr style="width:100%;border:0;border-top:1px solid #ffffff20">
+          <strong>System</strong>
+          <p class="muted" style="margin:0">Profile: ${escapeText(profile?.name || "Guest")} · Browser-only storage</p>
+          <button class="secondary" data-sign-out>Sign out</button>
+        </div>`;
+        const grid = container.querySelector(".wallpaper-grid");
+        Object.entries(wallpaperPresets).forEach(([name, background]) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "wallpaper-choice";
+          button.dataset.preset = name;
+          button.style.background = background;
+          button.title = name[0].toUpperCase() + name.slice(1);
+          button.setAttribute("aria-label", `${name} wallpaper`);
+          button.addEventListener("click", () => {
+            wallpaper = { preset: name };
+            save(STORAGE.wallpaper, wallpaper);
+            applyWallpaper();
+            notify(`${name[0].toUpperCase() + name.slice(1)} wallpaper applied.`);
+          });
+          grid.append(button);
+        });
+        container.querySelector("[data-set-wallpaper]").addEventListener("click", () => {
+          const input = container.querySelector("[data-wallpaper-url]");
+          try {
+            const url = new URL(input.value.trim());
+            if (!["https:", "http:"].includes(url.protocol)) throw new Error();
+            wallpaper = { preset: "ocean", url: url.href };
+            save(STORAGE.wallpaper, wallpaper);
+            applyWallpaper();
+          } catch {
+            notify("Enter a valid HTTP or HTTPS image URL.");
+          }
+        });
+        container.querySelectorAll("[data-theme]").forEach(button => button.addEventListener("click", () => setTheme(button.dataset.theme)));
+        container.querySelector("[data-backup]").addEventListener("click", () => {
+          const data = { profile, wallpaper, installedApps, files, notes: localStorage.getItem(STORAGE.notes) || "" };
+          const link = document.createElement("a");
+          const objectUrl = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+          link.href = objectUrl;
+          link.download = "cipheros-backup.json";
+          link.click();
+          URL.revokeObjectURL(objectUrl);
+          notify("CipherOS backup exported.");
+        });
+        container.querySelector("[data-restore]").addEventListener("change", async event => {
+          const file = event.target.files?.[0];
+          if (!file) return;
+          try {
+            const data = JSON.parse(await file.text());
+            if (data.wallpaper && typeof data.wallpaper === "object") wallpaper = data.wallpaper;
+            if (Array.isArray(data.installedApps)) installedApps = data.installedApps.filter(id => apps.some(app => app.id === id));
+            if (Array.isArray(data.files)) files = data.files.filter(item => item && typeof item.name === "string" && typeof item.content === "string");
+            if (typeof data.notes === "string") localStorage.setItem(STORAGE.notes, data.notes);
+            save(STORAGE.wallpaper, wallpaper);
+            save(STORAGE.installedApps, installedApps);
+            save(STORAGE.files, files);
+            applyWallpaper();
+            renderIcons();
+            renderAppList();
+            notify("CipherOS backup restored.");
+          } catch {
+            notify("Could not restore backup. Choose a valid CipherOS JSON backup.");
+          } finally {
+            event.target.value = "";
+          }
+        });
+        container.querySelector("[data-sign-out]").addEventListener("click", signOut);
+        applyWallpaper();
+      }
+      function setTheme(theme) {
+        if (!["dark", "light", "system"].includes(theme)) theme = "dark";
+        themeMode = theme;
+        applyTheme();
+        try { localStorage.setItem("cipheros.theme", theme); }
+        catch { notify("Could not save your theme preference."); }
+      }
+      function applyTheme() {
+        const effective = themeMode === "system"
+          ? (window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark")
+          : themeMode;
+        document.documentElement.dataset.theme = effective;
+      }
+      function renderInstaller(container) {
+        container.innerHTML = `<div class="app-layout">
+          <div><h2 style="margin:0 0 4px">CipherOS App Installer</h2><p class="muted" style="margin:0">Add apps to your desktop and Start menu.</p></div>
+          <div class="file-list"></div>
+        </div>`;
+        const list = container.querySelector(".file-list");
+        apps.filter(app => storeAppIds.includes(app.id)).forEach(app => {
+          const row = document.createElement("div");
+          row.className = "file-row";
+          const description = document.createElement("span");
+          description.textContent = `${app.icon}  ${app.name}`;
+          const action = document.createElement("button");
+          action.type = "button";
+          action.className = installedApps.includes(app.id) ? "danger" : "primary";
+          action.textContent = installedApps.includes(app.id) ? "Uninstall" : "Install";
+          action.addEventListener("click", () => {
+            if (installedApps.includes(app.id)) {
+              installedApps = installedApps.filter(id => id !== app.id);
+              for (const [id, entry] of windows) {
+                if (entry.app.id === app.id) {
+                  entry.element.remove();
+                  windows.delete(id);
+                }
+              }
+              notify(`${app.name} uninstalled.`);
+            } else {
+              installedApps.push(app.id);
+              notify(`${app.name} installed.`);
+            }
+            if (save(STORAGE.installedApps, installedApps)) {
+              renderIcons();
+              renderAppList(document.querySelector("#app-search").value);
+              renderTaskbar();
+              renderInstaller(container);
+            }
+          });
+          row.append(description, action);
+          list.append(row);
+        });
+      }
+      function renderCalculator(container) {
+        container.innerHTML = `<div class="app-layout" style="max-width:380px;margin:auto">
+          <input class="field" data-display aria-label="Calculator display" value="0" readonly style="text-align:right;font-size:26px">
+          <div class="wallpaper-grid" style="grid-template-columns:repeat(4,1fr)">
+            ${["7","8","9","÷","4","5","6","×","1","2","3","−","C","0","=","+"].map(key => `<button class="secondary" data-key="${key}" style="min-height:48px">${key}</button>`).join("")}
+          </div>
+        </div>`;
+        const display = container.querySelector("[data-display]");
+        container.querySelectorAll("[data-key]").forEach(button => button.addEventListener("click", () => {
+          const key = button.dataset.key;
+          if (key === "C") { display.value = "0"; return; }
+          if (key === "=") {
+            const expression = display.value.replaceAll("×", "*").replaceAll("÷", "/").replaceAll("−", "-");
+            const match = expression.match(/^(-?\d+(?:\.\d+)?)\s*([+*/-])\s*(-?\d+(?:\.\d+)?)$/);
+            if (!match) { display.value = "Error"; return; }
+            const left = Number(match[1]), right = Number(match[3]);
+            const result = match[2] === "+" ? left + right
+              : match[2] === "-" ? left - right
+              : match[2] === "*" ? left * right
+              : right === 0 ? NaN : left / right;
+            display.value = Number.isFinite(result) ? String(Number(result.toPrecision(10))) : "Error";
+            return;
+          }
+          display.value = display.value === "0" || display.value === "Error" ? key : display.value + key;
+        }));
+      }
+      function renderCalendar(container) {
+        const now = new Date();
+        container.innerHTML = `<div class="app-layout"><h2 style="margin:0">${now.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</h2><div class="wallpaper-grid" style="grid-template-columns:repeat(7,1fr)"></div></div>`;
+        const grid = container.querySelector(".wallpaper-grid");
+        ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].forEach(day => {
+          const label = document.createElement("strong");
+          label.textContent = day;
+          label.style.textAlign = "center";
+          grid.append(label);
+        });
+        const firstWeekday = new Date(now.getFullYear(), now.getMonth(), 1).getDay();
+        const days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+        for (let blank = 0; blank < firstWeekday; blank++) grid.append(document.createElement("span"));
+        for (let day = 1; day <= days; day++) {
+          const cell = document.createElement("span");
+          cell.textContent = String(day);
+          cell.style.cssText = "padding:8px 2px;text-align:center;border-radius:8px";
+          if (day === now.getDate()) cell.style.background = "var(--accent)";
+          grid.append(cell);
+        }
+      }
+      function renderTerminal(container) {
+        container.innerHTML = `<div class="app-layout"><div class="file-list" data-output style="min-height:210px;background:#030817;padding:12px;font-family:monospace"></div><form class="row"><input class="field" aria-label="Terminal command" placeholder="Try help"><button class="primary">Run</button></form></div>`;
+        const output = container.querySelector("[data-output]");
+        const form = container.querySelector("form");
+        const input = form.querySelector("input");
+        output.textContent = "CipherOS terminal — type help for commands.";
+        form.addEventListener("submit", event => {
+          event.preventDefault();
+          const command = input.value.trim().toLowerCase();
+          input.value = "";
+          const response = command === "help" ? "Commands: help, date, apps, clear"
+            : command === "date" ? new Date().toString()
+            : command === "apps" ? apps.filter(app => installedApps.includes(app.id)).map(app => app.name).join(", ")
+            : command === "clear" ? ""
+            : `Command not found: ${command}`;
+          output.textContent = response;
+        });
+      }
+      function renderPaint(container) {
+        container.innerHTML = `<div class="app-layout"><div class="row"><label class="muted">Brush color <input type="color" data-color value="#60a5fa"></label><button class="secondary" data-clear>Clear canvas</button></div><canvas aria-label="Drawing canvas" style="width:100%;height:280px;background:#fff;border-radius:8px;touch-action:none"></canvas></div>`;
+        const canvas = container.querySelector("canvas");
+        const context = canvas.getContext("2d");
+        const rect = canvas.getBoundingClientRect();
+        canvas.width = Math.max(1, Math.round(rect.width * devicePixelRatio));
+        canvas.height = Math.round(280 * devicePixelRatio);
+        context.scale(devicePixelRatio, devicePixelRatio);
+        context.lineWidth = 3;
+        context.lineCap = "round";
+        let drawing = false;
+        canvas.addEventListener("pointerdown", event => {
+          drawing = true;
+          canvas.setPointerCapture(event.pointerId);
+          const box = canvas.getBoundingClientRect();
+          context.beginPath();
+          context.moveTo(event.clientX - box.left, event.clientY - box.top);
+        });
+        canvas.addEventListener("pointermove", event => {
+          if (!drawing) return;
+          const box = canvas.getBoundingClientRect();
+          context.strokeStyle = container.querySelector("[data-color]").value;
+          context.lineTo(event.clientX - box.left, event.clientY - box.top);
+          context.stroke();
+        });
+        canvas.addEventListener("pointerup", () => { drawing = false; });
+        canvas.addEventListener("pointercancel", () => { drawing = false; });
+        container.querySelector("[data-clear]").addEventListener("click", () => context.clearRect(0, 0, canvas.width, canvas.height));
+      }
+      function escapeText(text) {
+        const node = document.createElement("span");
+        node.textContent = text;
+        return node.innerHTML;
+      }
+      function renderAbout(container) {
+        container.innerHTML = `<div class="app-layout"><h2 style="margin:0">CipherOS</h2><p>A browser-based desktop inspired by web desktop projects such as Win11React, with its own CipherOS interface and apps.</p><p class="hint">This is a static demo, not a full operating system. Google and other websites may block iframe embedding; use “Open in tab” when a page does not load.</p></div>`;
+      }
+      function signOut() {
+        profile = null;
+        try { localStorage.removeItem(STORAGE.profile); } catch { notify("Could not clear the local profile."); }
+        windows.forEach(entry => entry.element.remove());
+        windows.clear();
+        renderTaskbar();
+        startMenu.classList.add("hidden");
+        setSignedIn(false);
+        document.querySelector("#profile-name").focus();
+      }
+      document.querySelector("#login-form").addEventListener("submit", event => {
+        event.preventDefault();
+        const name = document.querySelector("#profile-name").value.trim();
+        if (!name) return;
+        profile = { name };
+        if (save(STORAGE.profile, profile)) {
+          setSignedIn(true);
+          launchApp("about");
+        }
+      });
+      document.querySelector("#start-button").addEventListener("click", () => {
+        const open = startMenu.classList.toggle("hidden");
+        document.querySelector("#start-button").setAttribute("aria-expanded", String(!open));
+        if (!open) document.querySelector("#app-search").focus();
+      });
+      document.querySelector("#app-search").addEventListener("input", event => renderAppList(event.target.value));
+      document.querySelector("#sign-out").addEventListener("click", signOut);
+      document.querySelector("#task-view-button").addEventListener("click", () => toggleTaskView());
+      document.querySelector("#close-task-view").addEventListener("click", () => toggleTaskView(false));
+      document.querySelector("#quick-settings").addEventListener("click", () => togglePanel("#quick-panel"));
+      document.querySelector("#notifications-button").addEventListener("click", () => togglePanel("#notification-panel"));
+      document.querySelectorAll("[data-close-panel]").forEach(button => button.addEventListener("click", () => togglePanel("#quick-panel", false)));
+      document.querySelector("#open-settings").addEventListener("click", () => {
+        togglePanel("#quick-panel", false);
+        launchApp("settings");
+      });
+      document.querySelector("#network-toggle").addEventListener("click", event => {
+        networkEnabled = !networkEnabled;
+        event.currentTarget.textContent = `◉ Network: ${networkEnabled ? "on" : "off"}`;
+        event.currentTarget.classList.toggle("primary", networkEnabled);
+      });
+      document.querySelector("#dnd-toggle").addEventListener("click", event => {
+        doNotDisturb = !doNotDisturb;
+        event.currentTarget.textContent = `☾ Do not disturb: ${doNotDisturb ? "on" : "off"}`;
+        event.currentTarget.classList.toggle("primary", doNotDisturb);
+      });
+      document.querySelector("#brightness-slider").addEventListener("input", event => {
+        document.documentElement.style.setProperty("--desktop-brightness", String(Number(event.target.value) / 100));
+      });
+      document.querySelector("#clear-notifications").addEventListener("click", () => {
+        notifications = [];
+        renderNotifications();
+      });
+      document.querySelector("#desktop").addEventListener("contextmenu", event => {
+        if (event.target.closest(".os-window")) return;
+        event.preventDefault();
+        const menu = document.querySelector("#desktop-context");
+        menu.classList.remove("hidden");
+        menu.style.left = `${Math.max(8, Math.min(event.clientX, innerWidth - 200))}px`;
+        menu.style.top = `${Math.max(8, Math.min(event.clientY, innerHeight - 190))}px`;
+      });
+      document.querySelector("#desktop-context").addEventListener("click", event => {
+        const action = event.target.closest("[data-action]")?.dataset.action;
+        document.querySelector("#desktop-context").classList.add("hidden");
+        if (action === "task-view") toggleTaskView(true);
+        else if (action === "browser") launchApp("browser");
+        else if (action === "settings") launchApp("settings");
+        else if (action === "refresh") {
+          renderIcons();
+          notify("Desktop refreshed.");
+        }
+      });
+      document.addEventListener("pointerdown", event => {
+        if (!startMenu.contains(event.target) && !event.target.closest("#start-button")) {
+          startMenu.classList.add("hidden");
+          document.querySelector("#start-button").setAttribute("aria-expanded", "false");
+        }
+        if (!event.target.closest("#desktop-context")) document.querySelector("#desktop-context").classList.add("hidden");
+        if (!event.target.closest(".tray-popover") && !event.target.closest("#quick-settings") &&
+            !event.target.closest("#notifications-button")) {
+          document.querySelectorAll(".tray-popover").forEach(panel => panel.classList.add("hidden"));
+        }
+      });
+      document.addEventListener("keydown", event => {
+        if (event.key === "Escape") {
+          toggleTaskView(false);
+          document.querySelectorAll(".tray-popover").forEach(panel => panel.classList.add("hidden"));
+          document.querySelector("#desktop-context").classList.add("hidden");
+          return;
+        }
+        if (event.altKey && event.key === "Tab") {
+          event.preventDefault();
+          toggleTaskView();
+          return;
+        }
+        if (event.metaKey && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
+          const visible = [...windows.values()].filter(item => !item.element.classList.contains("minimized"));
+          const active = visible.sort((a, b) => Number(b.element.style.zIndex) - Number(a.element.style.zIndex))[0];
+          if (!active) return;
+          event.preventDefault();
+          if (event.key === "ArrowLeft") snapWindow(active.element, "left");
+          else if (event.key === "ArrowRight") snapWindow(active.element, "right");
+          else if (event.key === "ArrowUp") toggleMaximize(active.element, true);
+          else active.element.classList.add("minimized");
+          renderTaskbar();
+        }
+      });
+      function updateClock() {
+        document.querySelector("#clock").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      }
+      updateClock();
+      window.setInterval(updateClock, 30_000);
+      try { themeMode = localStorage.getItem("cipheros.theme") || "dark"; }
+      catch { themeMode = "dark"; }
+      if (!["dark", "light", "system"].includes(themeMode)) themeMode = "dark";
+      applyTheme();
+      window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
+        if (themeMode === "system") applyTheme();
+      });
+      applyWallpaper();
+      if (profile && typeof profile.name === "string" && profile.name.trim()) {
+        document.querySelector("#profile-name").value = profile.name;
+        setSignedIn(true);
+      } else {
+        profile = null;
+        setSignedIn(false);
+      }
+    })();
+  </script>
+</body>
+</html>
